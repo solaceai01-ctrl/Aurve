@@ -1,0 +1,22 @@
+# Aurva API — Render Blueprint (Infrastructure as Code)
+# https://render.com/docs/infrastructure-as-code
+#
+# Deploy: Dashboard → New → Blueprint → select this repo → apply.
+# When prompted for GEMINI_API_KEY (sync: false), paste your key only in Render
+# (never commit it here). NODE_ENV and ALLOWED_ORIGINS are non-secret defaults.
+
+services:
+  - type: web
+    name: aurva-api
+    runtime: node
+    rootDir: server
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: ALLOWED_ORIGINS
+        value: https://dist-web-azure.vercel.app
+      - key: GEMINI_API_KEY
+        sync: false

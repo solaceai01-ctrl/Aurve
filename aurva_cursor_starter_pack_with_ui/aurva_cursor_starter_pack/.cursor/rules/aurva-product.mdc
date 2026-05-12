@@ -1,0 +1,24 @@
+---
+description: Aurva product behavior and UX rules
+globs:
+  - "**/*"
+alwaysApply: true
+---
+
+Aurva is a minimalist personal AI memory assistant.
+
+Build in phases. Do not build everything at once.
+
+Core flow:
+Record audio → stop → transcribe → timestamped transcript → LLM synthesis → summary/tasks/people/memory → user confirms actions → save to LLM Wiki/History.
+
+Meeting Mode must not show live transcript by default. It records first, then transcribes after stop.
+
+Home mic flow:
+tap mic → waveform → cancel/tick → speech-to-text text appears → user reviews → send to LLM.
+
+Custom wake voice is optional and belongs in Settings, not onboarding.
+
+Design must be minimalist: white/black, system fonts, no gradients, no decorative colors.
+
+Never create calendar/tasks/docs without confirmation.

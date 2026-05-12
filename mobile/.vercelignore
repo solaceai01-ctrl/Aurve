@@ -1,0 +1,4 @@
+# Never upload local env files to Vercel (use dashboard for EXPO_PUBLIC_* only)
+.env
+.env.local
+.env.*.local

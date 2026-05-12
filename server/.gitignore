@@ -1,0 +1,17 @@
+node_modules/
+.env
+.env.local
+dist/
+*.log
+
+# Backend credential directory (README may be tracked; JSON must not)
+secrets/*
+!secrets/README.md
+
+# Credential-like JSON (keep package manifests tracked)
+*.json
+!package.json
+!package-lock.json
+!tsconfig.json
+*service-account*.json
+*credentials*.json

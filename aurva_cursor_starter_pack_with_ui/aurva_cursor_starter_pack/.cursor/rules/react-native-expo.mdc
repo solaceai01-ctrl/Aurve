@@ -1,0 +1,26 @@
+---
+description: React Native Expo coding standards for Aurva
+globs:
+  - "app/**/*"
+  - "src/**/*"
+  - "components/**/*"
+  - "services/**/*"
+  - "stores/**/*"
+  - "types/**/*"
+alwaysApply: false
+---
+
+Use React Native + Expo + TypeScript.
+
+Keep code modular:
+- screens for full screens
+- components for reusable UI
+- services for API/device integrations
+- stores for shared state
+- types for shared TypeScript interfaces
+- utils for pure helpers
+
+Do not call APIs directly from UI components.
+Use placeholder services in Phase 1.
+Use mock data until integration phase.
+Keep components readable and simple.
