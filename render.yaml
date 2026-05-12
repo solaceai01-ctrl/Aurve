@@ -9,6 +9,7 @@ services:
   - type: web
     name: aurva-api
     runtime: node
+    plan: free
     rootDir: server
     buildCommand: npm ci
     startCommand: npm start
