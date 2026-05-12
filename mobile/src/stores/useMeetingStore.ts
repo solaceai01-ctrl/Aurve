@@ -39,6 +39,8 @@ interface MeetingState {
   savedMeetingDurationSec: number;
   transcriptionStage: TranscriptionPipelineStage | 'idle' | 'queued' | 'failed';
   transcriptionError: string | null;
+  /** Shown when synthesis throws (e.g. unexpected API response). */
+  synthesisError: string | null;
   beginMeetingSession: () => string;
   pause: () => void;
   resume: () => void;
@@ -46,6 +48,10 @@ interface MeetingState {
   transcribe: () => Promise<void>;
   synthesize: () => Promise<void>;
   reset: () => Promise<void>;
+  /** Web-only: load sample transcript so Synthesize can call the backend without native recording. */
+  seedWebDemoMeeting: () => void;
+  /** Web-only: load transcript segments from JSON (file upload or paste flow). */
+  loadWebTranscriptFromSegments: (segments: TranscriptSegment[]) => void;
 }
 
 export const useMeetingStore = create<MeetingState>((set, get) => ({
@@ -58,6 +64,7 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
   savedMeetingDurationSec: 0,
   transcriptionStage: 'idle',
   transcriptionError: null,
+  synthesisError: null,
   beginMeetingSession: () => {
     const sessionId = `sess_${Date.now()}`;
     set({
@@ -70,6 +77,7 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
       savedMeetingDurationSec: 0,
       transcriptionStage: 'idle',
       transcriptionError: null,
+      synthesisError: null,
     });
     return sessionId;
   },
@@ -114,6 +122,7 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
         mockTranscript: segments,
         transcriptionStage: 'idle',
         transcriptionError: null,
+        synthesisError: null,
       });
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Transcription failed.';
@@ -129,7 +138,7 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
     const segments = get().mockTranscript;
     const sessionId = get().sessionId;
     if (!sessionId) return;
-    set({ uiStep: 'synthesizing' });
+    set({ uiStep: 'synthesizing', synthesisError: null });
     try {
       const payload = await synthesizeMeetingFromTranscript({
         recordingId: sessionId,
@@ -142,6 +151,7 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
       set({
         uiStep: 'synthesized',
         llmSynthesis: payload,
+        synthesisError: null,
       });
       const now = new Date();
       const dateKey = now.toISOString().slice(0, 10);
@@ -166,8 +176,11 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
         processingStatus: 'synthesized',
       };
       useRecordingsStore.getState().upsertRecording(rec);
-    } catch {
-      set({ uiStep: 'transcribed' });
+    } catch (e) {
+      set({
+        uiStep: 'transcribed',
+        synthesisError: e instanceof Error ? e.message : 'Synthesis failed.',
+      });
     }
   },
   reset: async () => {
@@ -190,6 +203,56 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
       savedMeetingDurationSec: 0,
       transcriptionStage: 'idle',
       transcriptionError: null,
+      synthesisError: null,
+    });
+  },
+  seedWebDemoMeeting: () => {
+    const sessionId = `webdemo_${Date.now()}`;
+    set({
+      uiStep: 'transcribed',
+      elapsedSeconds: 0,
+      sessionId,
+      savedMeetingUri: '',
+      savedMeetingDurationSec: 90,
+      transcriptionStage: 'idle',
+      transcriptionError: null,
+      synthesisError: null,
+      llmSynthesis: null,
+      mockTranscript: [
+        {
+          id: 'web_seg1',
+          startTime: '00:00',
+          endTime: '00:12',
+          speakerId: 'spk_you',
+          speakerLabel: 'You',
+          text: 'Web demo: quick status on the roadmap and blockers.',
+          confidence: 0.9,
+        },
+        {
+          id: 'web_seg2',
+          startTime: '00:12',
+          endTime: '00:28',
+          speakerId: 'spk_a',
+          speakerLabel: 'Speaker A',
+          text: 'We should align owners and ship a beta next month.',
+          confidence: 0.85,
+        },
+      ],
+    });
+  },
+  loadWebTranscriptFromSegments: (segments) => {
+    const sessionId = `webupload_${Date.now()}`;
+    set({
+      uiStep: 'transcribed',
+      elapsedSeconds: 0,
+      sessionId,
+      savedMeetingUri: '',
+      savedMeetingDurationSec: Math.max(60, segments.length * 45),
+      transcriptionStage: 'idle',
+      transcriptionError: null,
+      synthesisError: null,
+      llmSynthesis: null,
+      mockTranscript: segments,
     });
   },
 }));

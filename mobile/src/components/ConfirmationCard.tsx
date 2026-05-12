@@ -7,15 +7,18 @@ type Props = {
   onConfirm: () => void | Promise<void>;
   onEdit: () => void;
   onIgnore: () => void;
+  /** Shown under detail when cloud sync is not available (e.g. Google). */
+  syncFootnote?: string;
 };
 
-export function ConfirmationCard({ item, onConfirm, onEdit, onIgnore }: Props) {
+export function ConfirmationCard({ item, onConfirm, onEdit, onIgnore, syncFootnote }: Props) {
   return (
     <View style={styles.card}>
       <Text style={styles.title}>{item.title}</Text>
       <Text style={styles.detail}>{item.detail}</Text>
+      {syncFootnote ? <Text style={styles.footnote}>{syncFootnote}</Text> : null}
       <View style={styles.actions}>
-        <Pressable onPress={onConfirm} style={[styles.btn, styles.primary]}>
+        <Pressable onPress={() => void onConfirm()} style={[styles.btn, styles.primary]}>
           <Text style={styles.primaryLabel}>Confirm</Text>
         </Pressable>
         <Pressable onPress={onEdit} style={[styles.btn, styles.secondary]}>
@@ -48,6 +51,13 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: colors.textSecondary,
     lineHeight: 18,
+  },
+  footnote: {
+    marginTop: 8,
+    fontSize: 12,
+    color: colors.textMuted,
+    lineHeight: 17,
+    fontStyle: 'italic',
   },
   actions: {
     flexDirection: 'row',

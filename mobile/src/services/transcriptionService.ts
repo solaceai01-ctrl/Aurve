@@ -1,8 +1,10 @@
 /**
- * Transcription service — Phase 3.
- * Uses a mock in-process job pipeline. Later: POST/GET against `EXPO_PUBLIC_AURVA_TRANSCRIPTION_API_URL`
- * (no Google keys or secrets in the app).
+ * Transcription: uses Aurva API `POST /api/v1/transcribe` when `EXPO_PUBLIC_API_BASE_URL` is set
+ * (native only — reads local file as base64). Falls back to an in-process mock pipeline otherwise.
  */
+import { Platform } from 'react-native';
+import { readAsStringAsync, EncodingType } from 'expo-file-system/legacy';
+import { getExpoPublicApiBase } from '../config/publicEnv';
 import type { TranscriptionJobStatus, TranscriptionPipelineStage, TranscriptSegment } from '../types';
 
 const STAGE_DELAY_MS = 380;
@@ -98,6 +100,41 @@ function startMockJob(fileUri: string): { jobId: string } {
   return { jobId };
 }
 
+async function transcribeViaAurvaApi(fileUri: string): Promise<{ jobId: string } | null> {
+  const base = getExpoPublicApiBase();
+  if (!base || Platform.OS === 'web') {
+    return null;
+  }
+  try {
+    const audioBase64 = await readAsStringAsync(fileUri, { encoding: EncodingType.Base64 });
+    const lower = fileUri.toLowerCase();
+    const mimeType = lower.endsWith('.wav')
+      ? 'audio/wav'
+      : lower.endsWith('.caf')
+        ? 'audio/x-caf'
+        : 'audio/mp4';
+
+    const res = await fetch(`${base}/api/v1/transcribe`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ audioBase64, mimeType, languageCode: 'en-US' }),
+    });
+    const data = (await res.json()) as { segments?: TranscriptSegment[]; error?: string };
+    if (!res.ok) {
+      throw new Error(data.error ?? `HTTP ${res.status}`);
+    }
+    if (!data.segments?.length) {
+      throw new Error('Transcription returned no segments');
+    }
+    const jobId = `srv_${Date.now()}`;
+    jobs.set(jobId, { jobId, stage: 'completed', segments: data.segments });
+    return { jobId };
+  } catch (e) {
+    console.warn('[transcription] Remote transcribe failed, using mock:', e);
+    return null;
+  }
+}
+
 /**
  * Start transcription from a known recording id (expects prior {@link registerRecordingAudioUri}).
  */
@@ -110,14 +147,17 @@ export async function transcribeRecording(recordingId: string): Promise<{ jobId:
 }
 
 /**
- * Start transcription from a local `file://` URI (mock job unless a backend is wired later).
+ * Start transcription from a local `file://` URI (Aurva API on native when configured, else mock).
  */
 export async function transcribeAudioFile(fileUri: string): Promise<{ jobId: string }> {
-  const base = getTranscriptionApiBase();
-  if (base) {
-    // Phase 3+: replace with real POST to your backend; never call Google STT from the app directly.
+  const remote = await transcribeViaAurvaApi(fileUri);
+  if (remote) {
+    return remote;
+  }
+  const legacy = getTranscriptionApiBase();
+  if (legacy) {
     console.warn(
-      '[transcription] EXPO_PUBLIC_AURVA_TRANSCRIPTION_API_URL is set but remote jobs are not wired yet; using mock pipeline.',
+      '[transcription] EXPO_PUBLIC_AURVA_TRANSCRIPTION_API_URL is set; remote jobs are not used. Prefer EXPO_PUBLIC_API_BASE_URL + /api/v1/transcribe.',
     );
   }
   return startMockJob(fileUri);

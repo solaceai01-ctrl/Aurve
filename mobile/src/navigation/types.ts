@@ -1,7 +1,7 @@
 import { NavigatorScreenParams } from '@react-navigation/native';
 
 export type AuthStackParamList = {
-  Welcome: undefined;
+  Landing: undefined;
   SignUp: undefined;
   Login: undefined;
 };

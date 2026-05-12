@@ -24,7 +24,9 @@ export function UserProfileScreen() {
     <AppScreen>
       <TopBar title="User profile" onBackPress={() => navigation.goBack()} />
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-        <Text style={styles.hint}>Saved locally. TODO: sync with backend when accounts are wired.</Text>
+        <Text style={styles.hint}>
+          Saved locally. Prototype: name and email default from your sign-in; sync will arrive with real backend auth.
+        </Text>
         <Field label="Full name" value={name} onChangeText={setName} />
         <Field label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" />
         <Field label="Age" value={age} onChangeText={setAge} keyboardType="numeric" />

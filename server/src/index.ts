@@ -2,7 +2,10 @@ import 'dotenv/config';
 import cors from 'cors';
 import type { CorsOptions } from 'cors';
 import express from 'express';
-import { geminiGenerateContent, getGeminiKey } from './gemini.js';
+import { geminiGenerateContent, getGeminiModelSummary } from './gemini.js';
+import { transcribeAudioWithGemini } from './transcribe.js';
+import { verifyGoogleIdToken } from './googleVerify.js';
+import { workspaceSummary } from './googleWorkspace.js';
 
 const PORT = Number(process.env.PORT) || 8787;
 
@@ -90,13 +93,17 @@ function corsOptions(): CorsOptions {
 
 const app = express();
 app.use(cors(corsOptions()));
-app.use(express.json({ limit: '2mb' }));
+app.use(express.json({ limit: '35mb' }));
 
 app.get('/health', (_req, res) => {
+  const gemini = getGeminiModelSummary();
   res.json({
     ok: true,
     service: 'aurva-api',
-    geminiConfigured: Boolean(getGeminiKey()),
+    geminiConfigured: gemini.configured,
+    geminiModelMode: gemini.mode,
+    geminiModel: gemini.model ?? null,
+    googleWebClientConfigured: Boolean(process.env.GOOGLE_WEB_CLIENT_ID?.trim()),
     time: new Date().toISOString(),
   });
 });
@@ -107,6 +114,10 @@ app.post('/api/v1/chat', async (req, res) => {
     const text = typeof req.body?.text === 'string' ? req.body.text : '';
     if (!text.trim()) {
       res.status(400).json({ error: 'Missing body.text' });
+      return;
+    }
+    if (text.length > 32000) {
+      res.status(400).json({ error: 'body.text exceeds maximum length (32000 characters)' });
       return;
     }
     const prompt = `You are Aurva, a concise productivity and meeting assistant. Reply in plain language, at most 6 short paragraphs or bullet lines. Be helpful and specific. User message:\n${text}`;
@@ -129,6 +140,30 @@ app.post('/api/v1/synthesize', async (req, res) => {
     if (!Array.isArray(segments)) {
       res.status(400).json({ error: 'Missing body.segments array' });
       return;
+    }
+    const MAX_SEGMENTS = 400;
+    if (segments.length === 0) {
+      res.status(400).json({ error: 'body.segments must be a non-empty array' });
+      return;
+    }
+    if (segments.length > MAX_SEGMENTS) {
+      res.status(400).json({ error: `body.segments too large (max ${MAX_SEGMENTS})` });
+      return;
+    }
+    for (let i = 0; i < segments.length; i++) {
+      const s = segments[i] as Record<string, unknown>;
+      if (!s || typeof s !== 'object') {
+        res.status(400).json({ error: `Invalid segment at index ${i}` });
+        return;
+      }
+      if (typeof s.id !== 'string' || !s.id.trim()) {
+        res.status(400).json({ error: `Segment ${i}: id must be a non-empty string` });
+        return;
+      }
+      if (typeof s.text !== 'string') {
+        res.status(400).json({ error: `Segment ${i}: text must be a string` });
+        return;
+      }
     }
     const payload = JSON.stringify(
       segments.map((s: Record<string, unknown>) => ({
@@ -166,6 +201,75 @@ ${payload}`;
   } catch (e) {
     const msg = e instanceof Error ? e.message : 'Unknown error';
     console.error('[synthesize]', msg);
+    res.status(502).json({ error: msg });
+  }
+});
+
+/**
+ * Async job polling stub. The mobile client currently uses inline transcription responses;
+ * use POST /api/v1/transcribe with base64 audio instead.
+ */
+app.get('/api/v1/transcribe/:jobId', (req, res) => {
+  const jobId = typeof req.params.jobId === 'string' ? req.params.jobId : '';
+  res.status(200).json({
+    jobId: jobId || 'unknown',
+    status: 'not_used',
+    message:
+      'This deployment does not queue transcription jobs. Use POST /api/v1/transcribe with audioBase64, or the client mock pipeline.',
+  });
+});
+
+/** Transcribe meeting audio (Gemini multimodal; same key as /chat). */
+app.post('/api/v1/transcribe', async (req, res) => {
+  try {
+    const audioBase64 = typeof req.body?.audioBase64 === 'string' ? req.body.audioBase64 : '';
+    const mimeType = typeof req.body?.mimeType === 'string' ? req.body.mimeType : 'audio/mp4';
+    const languageCode = typeof req.body?.languageCode === 'string' ? req.body.languageCode : 'en-US';
+    if (!audioBase64.trim()) {
+      res.status(400).json({ error: 'Missing body.audioBase64' });
+      return;
+    }
+    const segments = await transcribeAudioWithGemini(audioBase64, mimeType, languageCode);
+    res.json({ segments });
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : 'Unknown error';
+    console.error('[transcribe]', msg);
+    res.status(502).json({ error: msg });
+  }
+});
+
+/** Verify Google ID token (optional path when client uses id-token flow). */
+app.post('/api/v1/auth/google', async (req, res) => {
+  try {
+    const idToken = typeof req.body?.idToken === 'string' ? req.body.idToken : '';
+    if (!idToken.trim()) {
+      res.status(400).json({ error: 'Missing body.idToken' });
+      return;
+    }
+    const user = await verifyGoogleIdToken(idToken.trim());
+    res.json(user);
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : 'Unknown error';
+    console.error('[auth/google]', msg);
+    res.status(401).json({ error: msg });
+  }
+});
+
+/** Aggregate Drive / Calendar / Tasks / Docs preview using caller's Google OAuth access token. */
+app.get('/api/v1/workspace/summary', async (req, res) => {
+  try {
+    const auth = req.headers.authorization ?? '';
+    const m = auth.match(/^Bearer\s+(.+)$/i);
+    const token = m?.[1]?.trim();
+    if (!token) {
+      res.status(401).json({ error: 'Missing Authorization: Bearer <google_access_token>' });
+      return;
+    }
+    const summary = await workspaceSummary(token);
+    res.json(summary);
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : 'Unknown error';
+    console.error('[workspace]', msg);
     res.status(502).json({ error: msg });
   }
 });

@@ -40,6 +40,8 @@ export interface TranscriptionJobStatus {
 
 export interface Recording {
   id: string;
+  /** Future: ties this row to a cloud account when sync exists. */
+  ownerUserId?: string;
   title: string;
   type: RecordingType;
   dateKey: string;
@@ -63,6 +65,8 @@ export interface Recording {
 
 export interface Person {
   id: string;
+  /** Future: account scope for sync. */
+  ownerUserId?: string;
   name: string;
   role?: string;
   relationship?: string;
@@ -87,6 +91,7 @@ export interface UnidentifiedVoice {
 
 export interface ExtractedTask {
   id: string;
+  ownerUserId?: string;
   title: string;
   dueDate?: string;
   priority?: 'low' | 'medium' | 'high';
@@ -223,6 +228,11 @@ export interface WikiMemoryProposalPayload {
   recordingSessionId?: string;
 }
 
+/** Payload applied locally when user confirms a meeting-derived task or calendar suggestion (no Google yet). */
+export type LocalConfirmationApplyPayload =
+  | { kind: 'task'; title: string; dueHint?: string; priority?: 'low' | 'medium' | 'high' }
+  | { kind: 'calendar'; title: string; startTimeLabel?: string; endTimeLabel?: string };
+
 export interface PendingConfirmation {
   id: string;
   title: string;
@@ -230,6 +240,8 @@ export interface PendingConfirmation {
   kind: 'calendar' | 'task' | 'doc' | 'memory';
   /** Present for `memory` items routed from LLM synthesis — applied on user confirm (Phase 5). */
   memoryWikiProposal?: WikiMemoryProposalPayload;
+  /** When set, Confirm adds a local Tasks / Reminders row (Google sync is optional later). */
+  localApply?: LocalConfirmationApplyPayload;
 }
 
 export interface ReminderMock {

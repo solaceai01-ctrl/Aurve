@@ -9,6 +9,7 @@ import { SectionHeader } from '../components/SectionHeader';
 import { TopBar } from '../components/TopBar';
 import { navigateFromDrawer } from '../navigation/navigateFromDrawer';
 import type { DrawerParamList } from '../navigation/types';
+import { clearAllLocalAppState } from '../services/clearLocalAppState';
 import { useAppStore } from '../stores/useAppStore';
 import { colors } from '../theme/colors';
 
@@ -31,6 +32,36 @@ export function SettingsScreen() {
     ]);
   };
 
+  const confirmClearLocal = () => {
+    Alert.alert(
+      'Clear local app data',
+      'This removes saved sign-in and all local Aurva data on this device (chat, people, recordings in local storage). Nothing is sent to the server. You will return to the public landing / sign-in flow.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Clear',
+          style: 'destructive',
+          onPress: () => {
+            void (async () => {
+              try {
+                await clearAllLocalAppState();
+              } catch (e) {
+                Alert.alert('Clear failed', e instanceof Error ? e.message : 'Unknown error');
+              }
+            })();
+          },
+        },
+      ],
+    );
+  };
+
+  const onGoogleWorkspacePlanned = () => {
+    Alert.alert(
+      'Google Workspace',
+      'Drive, Calendar, Tasks, and Docs integration is planned but not enabled in this prototype build. See docs/GOOGLE-INTEGRATION-PLAN.md in the repository.',
+    );
+  };
+
   return (
     <AppScreen>
       <TopBar title="Settings" onMenuPress={() => navigation.dispatch(DrawerActions.openDrawer())} />
@@ -44,13 +75,19 @@ export function SettingsScreen() {
         />
 
         <SectionHeader title="Google account" />
-        <ListRow title="Connected Google" subtitle="Not connected (Phase 1)" onPress={() => mockRow('Google account')} />
+        <ListRow
+          title="Connected Google"
+          subtitle={authUser?.authProvider === 'google' ? authUser.email : 'Not connected'}
+          onPress={() => mockRow('Google account')}
+        />
+        <ListRow
+          title="Google Workspace (planned)"
+          subtitle="OAuth + Drive/Calendar/Tasks/Docs — not enabled yet"
+          onPress={onGoogleWorkspacePlanned}
+        />
 
         <SectionHeader title="Billing & subscription" />
         <ListRow title="Plan & invoices" onPress={() => mockRow('Billing')} />
-
-        <SectionHeader title="Connected services" />
-        <ListRow title="Calendar, Tasks, Drive, Docs" onPress={() => mockRow('Connected services')} />
 
         <SectionHeader title="Assistant" />
         <ListRow title="Model & tone" onPress={() => mockRow('Assistant')} />
@@ -131,6 +168,13 @@ export function SettingsScreen() {
 
         <SectionHeader title="About" />
         <ListRow title="Version" subtitle="Phase 7 — privacy & polish" onPress={() => mockRow('About')} />
+
+        <SectionHeader title="Testing" description="Clears AsyncStorage and in-memory stores only." />
+        <ListRow
+          title="Clear local app data"
+          subtitle="Sign out and reset local mock data"
+          onPress={confirmClearLocal}
+        />
 
         <Pressable style={styles.logout} onPress={confirmLogOut}>
           <Text style={styles.logoutLabel}>Log out</Text>

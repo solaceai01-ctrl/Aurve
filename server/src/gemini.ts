@@ -13,6 +13,16 @@ export function getGeminiKey(): string {
   return (process.env.GEMINI_API_KEY ?? '').trim();
 }
 
+/** Safe summary for /health — no API keys. */
+export function getGeminiModelSummary(): { configured: boolean; mode: 'pinned' | 'auto'; model?: string } {
+  const configured = Boolean(getGeminiKey());
+  const override = (process.env.GEMINI_MODEL ?? '').trim();
+  if (override) {
+    return { configured, mode: 'pinned', model: override };
+  }
+  return { configured, mode: 'auto' };
+}
+
 export async function geminiGenerateContent(body: Record<string, unknown>): Promise<string> {
   const key = getGeminiKey();
   if (!key) throw new Error('GEMINI_API_KEY is not set on the server');
