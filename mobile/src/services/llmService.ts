@@ -14,10 +14,30 @@ async function postJson<T>(url: string, body: unknown): Promise<{ ok: boolean; d
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     });
-    const data = (await res.json()) as T & { error?: string };
+    const text = await res.text();
+    let data: (T & { error?: string }) | undefined;
+    if (text.trim()) {
+      try {
+        data = JSON.parse(text) as T & { error?: string };
+      } catch {
+        if (!res.ok) {
+          return {
+            ok: false,
+            error: `HTTP ${res.status}: ${text.slice(0, 200).replace(/\s+/g, ' ')}`,
+          };
+        }
+        return { ok: false, error: 'Server returned non-JSON body' };
+      }
+    }
     if (!res.ok) {
-      const err = typeof (data as { error?: unknown }).error === 'string' ? (data as { error: string }).error : `HTTP ${res.status}`;
+      const err =
+        data && typeof (data as { error?: unknown }).error === 'string'
+          ? (data as { error: string }).error
+          : `HTTP ${res.status}`;
       return { ok: false, error: err };
+    }
+    if (!data) {
+      return { ok: false, error: 'Empty response body' };
     }
     return { ok: true, data: data as T };
   } catch (e) {

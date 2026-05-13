@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
+import * as WebBrowser from 'expo-web-browser';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthNavigator } from './src/navigation/AuthNavigator';
@@ -9,6 +10,8 @@ import { OnboardingScreen } from './src/screens/OnboardingScreen';
 import { useAppStore } from './src/stores/useAppStore';
 import { usePeopleStore } from './src/stores/usePeopleStore';
 import { useRecordingsStore } from './src/stores/useRecordingsStore';
+
+WebBrowser.maybeCompleteAuthSession();
 
 function storesHydrated(): boolean {
   return (

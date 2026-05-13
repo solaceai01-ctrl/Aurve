@@ -53,6 +53,12 @@ export const seedConfirmations: PendingConfirmation[] = [
     title: 'Create calendar event',
     detail: 'Next meeting with Prof. David — May 14, 10:00',
     kind: 'calendar',
+    localApply: {
+      kind: 'calendar',
+      title: 'Next meeting with Prof. David',
+      startTimeLabel: 'May 14',
+      endTimeLabel: '10:00',
+    },
   },
 ];
 

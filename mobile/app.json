@@ -2,6 +2,7 @@
   "expo": {
     "name": "Aurva",
     "slug": "aurva",
+    "scheme": "aurva",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -12,9 +13,11 @@
       "backgroundColor": "#ffffff"
     },
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.aurva.mobile"
     },
     "android": {
+      "package": "com.aurva.mobile",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#ffffff"
@@ -26,6 +29,7 @@
     },
     "plugins": [
       "expo-font",
+      "expo-web-browser",
       [
         "expo-audio",
         {

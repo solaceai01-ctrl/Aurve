@@ -6,6 +6,7 @@ import { AppScreen } from '../components/AppScreen';
 import { TopBar } from '../components/TopBar';
 import { shareExportZip } from '../services/dataExportService';
 import type { RootStackParamList } from '../navigation/types';
+import { clearAllLocalAppState } from '../services/clearLocalAppState';
 import { useAppStore } from '../stores/useAppStore';
 import { usePeopleStore } from '../stores/usePeopleStore';
 import { useRecordingsStore } from '../stores/useRecordingsStore';
@@ -14,6 +15,29 @@ import { colors } from '../theme/colors';
 export function DataPrivacyScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const [busy, setBusy] = useState(false);
+
+  const confirmClearLocal = () => {
+    Alert.alert(
+      'Clear local app data',
+      'This removes saved sign-in and all local Aurva data in this browser or device (chat, people, recordings in local storage). Nothing is sent to the server. You will return to the public landing / sign-in flow.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Clear',
+          style: 'destructive',
+          onPress: () => {
+            void (async () => {
+              try {
+                await clearAllLocalAppState();
+              } catch (e) {
+                Alert.alert('Clear failed', e instanceof Error ? e.message : 'Unknown error');
+              }
+            })();
+          },
+        },
+      ],
+    );
+  };
 
   const exportZip = async () => {
     setBusy(true);
@@ -50,6 +74,12 @@ export function DataPrivacyScreen() {
         <Text style={styles.hint}>
           On web, you get a browser download. On device, the system share sheet opens with a zip in cache.
         </Text>
+        <Pressable style={styles.secondary} onPress={confirmClearLocal}>
+          <Text style={styles.secondaryLabel}>Clear local app data</Text>
+        </Pressable>
+        <Text style={styles.hint}>
+          Use this to verify a fresh install or sign-out flow. Does not change your account on the server.
+        </Text>
         <Text style={styles.section}>In this build</Text>
         <Text style={styles.bullet}>• Home: “Don’t save to wiki” skips the local wiki log line for the next send.</Text>
         <Text style={styles.bullet}>• Private mode (Settings) skips wiki logging and marks new meetings private.</Text>
@@ -72,6 +102,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   primaryLabel: { color: colors.background, fontWeight: '600', fontSize: 15 },
+  secondary: {
+    marginTop: 4,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.text,
+    paddingVertical: 14,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  secondaryLabel: { color: colors.text, fontWeight: '600', fontSize: 15 },
   disabled: { opacity: 0.55 },
   hint: { fontSize: 12, color: colors.textMuted, lineHeight: 18 },
   section: { marginTop: 20, fontSize: 13, fontWeight: '700', color: colors.text },

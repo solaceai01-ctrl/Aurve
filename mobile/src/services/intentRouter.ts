@@ -26,6 +26,12 @@ export function routeLlmSynthesisToConfirmations(
       title: `Calendar: ${ev.title}`,
       detail: [ev.startTimeLabel, ev.endTimeLabel, ev.notes].filter(Boolean).join(' · ') + formatRefs(ev.sourceRefs),
       kind: 'calendar',
+      localApply: {
+        kind: 'calendar',
+        title: ev.title,
+        startTimeLabel: ev.startTimeLabel,
+        endTimeLabel: ev.endTimeLabel,
+      },
     });
   }
 
@@ -37,6 +43,12 @@ export function routeLlmSynthesisToConfirmations(
       title: `Task: ${task.title}`,
       detail: `${due}${pr}${task.title}`.trim() + formatRefs(task.sourceRefs),
       kind: 'task',
+      localApply: {
+        kind: 'task',
+        title: task.title,
+        dueHint: task.dueHint,
+        priority: task.priority,
+      },
     });
   }
 

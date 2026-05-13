@@ -104,7 +104,7 @@ export function mockLogIn(email: string, password: string): LoginResult {
 }
 
 /**
- * Mock Google sign-in. TODO: replace with expo-auth-session / Google OAuth when Phase 6 is implemented.
+ * Mock Google sign-in. Real OAuth is described in docs/GOOGLE-INTEGRATION-PLAN.md (not enabled in this build).
  */
 export async function mockGoogleSignIn(): Promise<AuthUser> {
   await new Promise((r) => setTimeout(r, 350));
