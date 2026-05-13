@@ -7,7 +7,7 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "export:web": "expo export --platform web --output-dir dist-web --clear && node ./scripts/fix-web-import-meta.cjs",
+    "export:web": "expo export --platform web --output-dir public --clear && node ./scripts/fix-web-import-meta.cjs public",
     "eas:configure": "eas init",
     "eas:build:ios": "eas build --platform ios --profile production",
     "eas:build:android": "eas build --platform android --profile production",

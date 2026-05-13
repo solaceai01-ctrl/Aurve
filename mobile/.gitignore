@@ -9,6 +9,7 @@ node_modules/
 .expo-web-phase2-test/
 dist/
 dist-web/
+public/
 web-build/
 expo-env.d.ts
 

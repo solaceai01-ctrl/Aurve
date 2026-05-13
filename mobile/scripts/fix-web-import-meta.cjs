@@ -8,7 +8,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const root = path.resolve(__dirname, '..', process.argv[2] || 'dist-web');
+const root = path.resolve(__dirname, '..', process.argv[2] || 'public');
 const outDir = path.join(root, '_expo', 'static', 'js', 'web');
 const replacement =
   '({env:{MODE:(typeof process!=="undefined"&&process.env&&process.env.NODE_ENV)||"development"}})';
