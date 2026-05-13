@@ -1,5 +1,5 @@
 import type { ExtractedTask, SynthesisResult, TranscriptSegment } from '../types';
-import { assistantChatReply, synthesizeMeetingFromTranscript } from './llmService';
+import { synthesizeMeetingFromTranscript } from './llmService';
 
 /**
  * Legacy adapter — prefer {@link synthesizeMeetingFromTranscript} for structured JSON.
@@ -32,14 +32,4 @@ export async function synthesizeTranscript(
     peopleUpdates: structured.peopleMentioned.map((p) => p.name).join(', '),
     wikiUpdatePlan: structured.suggestedWikiUpdates.map((w) => w.title),
   };
-}
-
-export async function mockAssistantReply(userText: string): Promise<string> {
-  return assistantChatReply(userText);
-}
-
-export async function mockSpeechToText(_durationMs: number): Promise<string> {
-  // TODO: replace with on-device or cloud STT
-  void _durationMs;
-  return 'Mock transcribed text from voice input. Edit before sending.';
 }

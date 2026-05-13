@@ -105,13 +105,17 @@ function normalizeStructuredFromJson(
   });
 
   const calRaw = Array.isArray(parsed.calendarEvents) ? parsed.calendarEvents : [];
-  const calendarEvents = calRaw.map((it, i) => {
+    const calendarEvents = calRaw.map((it, i) => {
     const o = typeof it === 'object' && it ? (it as Record<string, unknown>) : {};
+    const startDateTime = typeof o.startDateTime === 'string' ? o.startDateTime : undefined;
+    const endDateTime = typeof o.endDateTime === 'string' ? o.endDateTime : undefined;
     return {
       id: typeof o.id === 'string' ? o.id : `cal_${Date.now()}_${i}`,
       title: typeof o.title === 'string' ? o.title : 'Calendar item',
       startTimeLabel: typeof o.startTimeLabel === 'string' ? o.startTimeLabel : undefined,
       endTimeLabel: typeof o.endTimeLabel === 'string' ? o.endTimeLabel : undefined,
+      startDateTime,
+      endDateTime,
       notes: typeof o.notes === 'string' ? o.notes : undefined,
       sourceRefs: asSourceRefs(o.sourceRefs, fallbackRefs),
     };
@@ -193,124 +197,45 @@ function refsFromSegments(segments: TranscriptSegment[]): TranscriptSourceRef[] 
   }));
 }
 
-function buildMockStructuredSynthesis(segments: TranscriptSegment[]): LlmStructuredSynthesis {
-  const refs = refsFromSegments(segments);
-  const first = segments[0];
-  const topic = first?.text?.slice(0, 80) || 'General discussion';
-
-  return {
-    summary: segments.length
-      ? `Mock synthesis anchored on the opening line: "${topic}${topic.length >= 80 ? '…' : ''}"`
-      : 'No transcript segments were available for synthesis.',
-    bulletPoints: [
-      'Align owners for follow-up work this week.',
-      'Confirm scope for the next milestone before scheduling reviews.',
-      'Capture open questions that still need stakeholder input.',
-    ],
-    decisions: [
-      'Proceed with the agreed direction pending written confirmation from stakeholders.',
-      'Defer non-critical items until the next working session.',
-    ],
-    actionItems: [
-      {
-        id: 'ai_1',
-        title: 'Send recap and owners list to participants',
-        dueHint: 'End of week',
-        priority: 'high',
-        sourceRefs: refs,
-      },
-      {
-        id: 'ai_2',
-        title: 'Draft checklist for the next review gate',
-        dueHint: 'Next sprint',
-        priority: 'medium',
-        sourceRefs: refs.slice(0, 1),
-      },
-    ],
-    calendarEvents: [
-      {
-        id: 'cal_1',
-        title: 'Follow-up working session',
-        startTimeLabel: 'Next Tue 10:00',
-        endTimeLabel: 'Next Tue 10:45',
-        notes: 'Review decisions and confirm dates with the team.',
-        sourceRefs: refs,
-      },
-    ],
-    peopleMentioned: [
-      { name: 'Speaker A', roleHint: 'facilitator', sourceRefs: refs.slice(0, 1) },
-      { name: 'Speaker B', roleHint: 'participant', sourceRefs: refs.slice(0, 1) },
-    ],
-    unidentifiedSpeakers: [
-      {
-        label: 'Unknown voice #1',
-        reason: 'No enrolled voice profile matched this segment.',
-        sourceRefs: refs.slice(1, 2).length ? refs.slice(1, 2) : refs.slice(0, 1),
-      },
-    ],
-    projectTags: ['meetings', 'planning', 'aurva-mock'],
-    suggestedWikiUpdates: [
-      {
-        id: 'wiki_1',
-        title: 'Link this meeting to the planning thread',
-        body: 'Add cross-reference between this recording and ongoing planning notes.',
-        sourceRefs: refs,
-      },
-    ],
-  };
-}
-
-function mockAssistantChatReply(userText: string, apiHint?: string): string {
-  const preview = userText.length > 160 ? `${userText.slice(0, 158)}…` : userText;
-  const tail = apiHint
-    ? `\n\n(${apiHint})`
-    : '\n\nSet EXPO_PUBLIC_API_BASE_URL to your Aurva API origin (see server/) for real replies.';
-  return `Aurva is running in **offline mock mode** (no LLM on the device).\n\nYou wrote:\n“${preview}”${tail}`;
-}
-
-/**
- * Home / assistant chat — calls `EXPO_PUBLIC_API_BASE_URL` only. Without it, returns a mock string (no client Gemini).
- */
+/** Backend is required. We never fake an answer — show the real error so the user knows. */
 export async function assistantChatReply(userText: string): Promise<string> {
   const base = getRemoteApiBase();
   if (!base) {
-    return mockAssistantChatReply(userText);
+    return '⚠ Aurva backend not configured. Set EXPO_PUBLIC_API_BASE_URL in your deploy environment and rebuild.';
   }
   const r = await postJson<{ reply?: string }>(`${base}/api/v1/chat`, { text: userText });
   if (r.ok && typeof r.data?.reply === 'string' && r.data.reply.trim()) {
     return r.data.reply.trim();
   }
   console.warn('[llm] remote chat failed:', r.error);
-  return mockAssistantChatReply(userText, `API unreachable: ${r.error ?? 'unknown error'}`);
+  return `⚠ Aurva backend unreachable: ${r.error ?? 'unknown error'}`;
 }
 
-/**
- * Structured meeting synthesis — backend only when `EXPO_PUBLIC_API_BASE_URL` is set; otherwise mock JSON.
- */
+/** Backend is required. Throws so the caller can show the failure as a banner instead of fabricating a synthesis. */
 export async function synthesizeMeetingFromTranscript(input: {
   recordingId?: string;
   segments: TranscriptSegment[];
+  meetingAnchorIso?: string;
 }): Promise<LlmStructuredSynthesis> {
   void input.recordingId;
   const base = getRemoteApiBase();
   if (!base) {
-    await new Promise((r) => setTimeout(r, 400));
-    return buildMockStructuredSynthesis(input.segments);
+    throw new Error('Aurva backend not configured (EXPO_PUBLIC_API_BASE_URL is missing).');
   }
   const r = await postJson<{ text?: string }>(`${base}/api/v1/synthesize`, {
     segments: input.segments,
     recordingId: input.recordingId,
+    meetingAnchorIso: input.meetingAnchorIso ?? new Date().toISOString(),
   });
-  if (r.ok && typeof r.data?.text === 'string' && r.data.text.trim()) {
-    try {
-      const parsed = JSON.parse(stripJsonFence(r.data.text)) as Record<string, unknown>;
-      return normalizeStructuredFromJson(parsed, input.segments);
-    } catch (e) {
-      console.warn('[llm] remote synthesis JSON parse failed, using mock:', e);
-    }
-  } else {
-    console.warn('[llm] remote synthesis failed, using mock:', r.error);
+  if (!r.ok || typeof r.data?.text !== 'string' || !r.data.text.trim()) {
+    throw new Error(`Synthesis failed: ${r.error ?? 'no response from backend'}`);
   }
-  await new Promise((res) => setTimeout(res, 400));
-  return buildMockStructuredSynthesis(input.segments);
+  try {
+    const parsed = JSON.parse(stripJsonFence(r.data.text)) as Record<string, unknown>;
+    return normalizeStructuredFromJson(parsed, input.segments);
+  } catch (e) {
+    throw new Error(
+      `Synthesis returned invalid JSON: ${e instanceof Error ? e.message : 'parse error'}`,
+    );
+  }
 }

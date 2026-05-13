@@ -37,7 +37,7 @@ interface MeetingState {
   sessionId: string | null;
   savedMeetingUri: string | null;
   savedMeetingDurationSec: number;
-  transcriptionStage: TranscriptionPipelineStage | 'idle' | 'queued' | 'failed';
+  transcriptionStage: TranscriptionPipelineStage | 'idle' | 'queued' | 'failed' | 'completed';
   transcriptionError: string | null;
   /** Shown when synthesis throws (e.g. unexpected API response). */
   synthesisError: string | null;
@@ -120,7 +120,8 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
       set({
         uiStep: 'transcribed',
         mockTranscript: segments,
-        transcriptionStage: 'idle',
+        // Keep the pipeline visible with all four checkmarks; cleared on reset/restart.
+        transcriptionStage: 'completed',
         transcriptionError: null,
         synthesisError: null,
       });
@@ -143,6 +144,7 @@ export const useMeetingStore = create<MeetingState>((set, get) => ({
       const payload = await synthesizeMeetingFromTranscript({
         recordingId: sessionId,
         segments,
+        meetingAnchorIso: new Date().toISOString(),
       });
       const pending = routeLlmSynthesisToConfirmations(sessionId, payload);
       useConfirmationQueueStore.getState().enqueueMany(pending);

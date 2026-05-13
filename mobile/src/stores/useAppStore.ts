@@ -1,20 +1,18 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
-import {
-  seedAppSettings,
-  seedChatMessages,
-  seedConfirmations,
-  seedUserProfile,
-} from '../mocks/seedData';
+import { seedAppSettings, seedUserProfile } from '../mocks/seedData';
 import type { AppSettings, AuthUser, ChatMessage, PendingConfirmation, UserProfile } from '../types';
-import { mockGoogleSignIn, mockLogIn, mockSignUp } from '../services/authService';
+import type { LoginResult, SignUpInput, SignUpResult } from '../services/authService';
 import { deleteFileUri } from '../services/audioService';
 import { appendConversationLogLine, applyWikiMemoryProposal } from '../services/wikiService';
-import { mockAssistantReply, mockSpeechToText } from '../services/llm';
+import { applyTaskOrCalendarFromConfirmation } from '../services/confirmationApplySideEffects';
+import { assistantChatReply } from '../services/llmService';
 import { buildHomeChatSourceCitation } from '../services/sourceCitation';
 import { useRecordingsStore } from './useRecordingsStore';
 import { useLocalConfirmedActionsStore } from './useLocalConfirmedActionsStore';
+import { getExpoPublicApiBase } from '../config/publicEnv';
+import { remoteEmailLogin, remoteEmailRegister } from '../services/remoteAurvaAuth';
 
 type MicPhase = 'idle' | 'listening';
 
@@ -44,12 +42,17 @@ interface ChatState {
   confirmAction: (id: string) => Promise<void>;
   updateProfile: (p: Partial<UserProfile>) => void;
   patchSettings: (p: Partial<AppSettings>) => void;
-  signUp: (input: Parameters<typeof mockSignUp>[0]) => ReturnType<typeof mockSignUp>;
-  logIn: (email: string, password: string) => ReturnType<typeof mockLogIn>;
-  logInWithGoogle: () => Promise<void>;
+  signUp: (input: SignUpInput) => Promise<SignUpResult>;
+  logIn: (email: string, password: string) => Promise<LoginResult>;
   /** Real Google OAuth (access token kept in memory only; not persisted). */
   signInWithGoogleSession: (p: { user: AuthUser; accessToken: string }) => void;
   googleAccessToken: string | null;
+  /** Aurva account JWT when `EXPO_PUBLIC_REMOTE_AUTH` + email/Google exchange succeed; sent as `Authorization: Bearer` for sync APIs. */
+  aurvaJwt: string | null;
+  setAurvaJwt: (token: string | null) => void;
+  /** Last applied `updatedAt` per sync scope (ISO) — avoids re-merging stale server payloads. */
+  syncLastRemoteSeenAt: Record<string, string>;
+  mergeSyncLastRemoteSeenAt: (partial: Record<string, string>) => void;
   logOut: () => void;
 }
 
@@ -64,22 +67,27 @@ export const useAppStore = create<ChatState>()(
     (set, get) => ({
       isAuthenticated: false,
       authUser: null,
-      messages: seedChatMessages,
+      messages: [],
       inputText: '',
       micPhase: 'idle',
       isSending: false,
-      confirmations: seedConfirmations,
+      confirmations: [],
       profile: seedUserProfile,
       settings: seedAppSettings,
       onboardingComplete: false,
       doNotSaveNextHomeMessage: false,
       pendingVoiceClipUri: null,
       googleAccessToken: null,
+      aurvaJwt: null,
+      syncLastRemoteSeenAt: {},
       setInputText: (t) => set({ inputText: t }),
       setMicPhase: (p) => set({ micPhase: p }),
       setPendingVoiceClipUri: (uri) => set({ pendingVoiceClipUri: uri }),
       setDoNotSaveNextHomeMessage: (v) => set({ doNotSaveNextHomeMessage: v }),
       completeOnboarding: () => set({ onboardingComplete: true }),
+      setAurvaJwt: (token) => set({ aurvaJwt: token }),
+      mergeSyncLastRemoteSeenAt: (partial) =>
+        set({ syncLastRemoteSeenAt: { ...get().syncLastRemoteSeenAt, ...partial } }),
       dismissConfirmation: (id) =>
         set({ confirmations: get().confirmations.filter((c) => c.id !== id) }),
       confirmAction: async (id) => {
@@ -90,73 +98,129 @@ export const useAppStore = create<ChatState>()(
           if (!res.applied) {
             throw new Error(res.message);
           }
-        } else if (item.localApply?.kind === 'task') {
-          useLocalConfirmedActionsStore.getState().addTaskFromMeeting({
-            title: item.localApply.title,
-            dueHint: item.localApply.dueHint,
-            priority: item.localApply.priority,
-          });
-        } else if (item.localApply?.kind === 'calendar') {
-          useLocalConfirmedActionsStore.getState().addCalendarReminderFromMeeting({
-            title: item.localApply.title,
-            startTimeLabel: item.localApply.startTimeLabel,
-            endTimeLabel: item.localApply.endTimeLabel,
-          });
+        } else if (item.localApply?.kind === 'task' || item.localApply?.kind === 'calendar') {
+          await applyTaskOrCalendarFromConfirmation(item);
         }
         set({ confirmations: get().confirmations.filter((c) => c.id !== id) });
       },
       updateProfile: (p) => set({ profile: { ...get().profile, ...p } }),
       patchSettings: (p) => set({ settings: { ...get().settings, ...p } }),
-      signUp: (input) => {
-        const result = mockSignUp(input);
-        if (result.ok) {
-          set({
-            isAuthenticated: true,
-            authUser: result.user,
-            googleAccessToken: null,
-            profile: {
-              ...get().profile,
-              name: result.user.name,
-              email: result.user.email,
-            },
-          });
+      signUp: async (input) => {
+        if (!getExpoPublicApiBase()) {
+          return {
+            ok: false,
+            error: 'Aurva backend not configured (EXPO_PUBLIC_API_BASE_URL is missing).',
+            field: 'email',
+          };
         }
-        return result;
-      },
-      logIn: (email, password) => {
-        const result = mockLogIn(email, password);
-        if (result.ok) {
-          set({
-            isAuthenticated: true,
-            authUser: result.user,
-            googleAccessToken: null,
-            profile: {
-              ...get().profile,
-              name: result.user.name,
-              email: result.user.email,
-            },
-          });
+        const fullName = input.fullName.trim();
+        const email = input.email.trim();
+        const password = input.password;
+        const confirm = input.confirmPassword;
+        if (!fullName) {
+          return { ok: false, error: 'Please enter your full name.', field: 'fullName' };
         }
-        return result;
-      },
-      logInWithGoogle: async () => {
-        const user = await mockGoogleSignIn();
-        set({
-          isAuthenticated: true,
-          authUser: user,
-          googleAccessToken: null,
-          profile: {
-            ...get().profile,
-            name: user.name,
+        if (!email) {
+          return { ok: false, error: 'Please enter your email.', field: 'email' };
+        }
+        if (!email.includes('@')) {
+          return { ok: false, error: 'Please enter a valid email address.', field: 'email' };
+        }
+        if (!password) {
+          return { ok: false, error: 'Please enter a password.', field: 'password' };
+        }
+        if (password.length < 8) {
+          return {
+            ok: false,
+            error: 'Password must be at least 8 characters.',
+            field: 'password',
+          };
+        }
+        if (password !== confirm) {
+          return { ok: false, error: 'Passwords do not match.', field: 'confirmPassword' };
+        }
+        try {
+          const { token, user } = await remoteEmailRegister(email.toLowerCase(), password);
+          const authUser: AuthUser = {
+            id: user.id,
+            name: fullName,
             email: user.email,
-          },
-        });
+            avatarInitial: fullName[0] ? fullName[0].toUpperCase() : '?',
+            authProvider: 'email',
+          };
+          set({
+            isAuthenticated: true,
+            authUser,
+            googleAccessToken: null,
+            aurvaJwt: token,
+            syncLastRemoteSeenAt: {},
+            profile: {
+              ...get().profile,
+              name: authUser.name,
+              email: authUser.email,
+            },
+          });
+          return { ok: true, user: authUser };
+        } catch (e) {
+          return {
+            ok: false,
+            error: e instanceof Error ? e.message : 'Registration failed.',
+            field: 'email',
+          };
+        }
+      },
+      logIn: async (email, password) => {
+        if (!getExpoPublicApiBase()) {
+          return {
+            ok: false,
+            error: 'Aurva backend not configured (EXPO_PUBLIC_API_BASE_URL is missing).',
+            field: 'email',
+          };
+        }
+        const e = email.trim();
+        if (!e) {
+          return { ok: false, error: 'Please enter your email.', field: 'email' };
+        }
+        if (!password) {
+          return { ok: false, error: 'Please enter your password.', field: 'password' };
+        }
+        try {
+          const { token, user } = await remoteEmailLogin(e.toLowerCase(), password);
+          const nameFromEmail = user.email.includes('@') ? user.email.split('@')[0]! : user.email;
+          const authUser: AuthUser = {
+            id: user.id,
+            name: nameFromEmail,
+            email: user.email,
+            avatarInitial: nameFromEmail[0] ? nameFromEmail[0].toUpperCase() : '?',
+            authProvider: 'email',
+          };
+          set({
+            isAuthenticated: true,
+            authUser,
+            googleAccessToken: null,
+            aurvaJwt: token,
+            syncLastRemoteSeenAt: {},
+            profile: {
+              ...get().profile,
+              name: authUser.name,
+              email: authUser.email,
+            },
+          });
+          return { ok: true, user: authUser };
+        } catch (err) {
+          return {
+            ok: false,
+            error: err instanceof Error ? err.message : 'Login failed.',
+            field: 'email',
+          };
+        }
       },
       signInWithGoogleSession: ({ user, accessToken }) => {
         set({
           isAuthenticated: true,
           authUser: user,
           googleAccessToken: accessToken,
+          aurvaJwt: null,
           profile: {
             ...get().profile,
             name: user.name,
@@ -165,11 +229,20 @@ export const useAppStore = create<ChatState>()(
         });
       },
       logOut: () => {
-        set({ isAuthenticated: false, authUser: null, googleAccessToken: null });
+        set({
+          isAuthenticated: false,
+          authUser: null,
+          googleAccessToken: null,
+          aurvaJwt: null,
+          syncLastRemoteSeenAt: {},
+        });
       },
       applyMockTranscription: async () => {
-        const text = await mockSpeechToText(1200);
-        set({ inputText: text, micPhase: 'idle' });
+        // Voice clip already saved (see HomeScreen.native onAcceptVoice). Native
+        // STT will land in a later pass — for now just return the mic to idle
+        // and let the user type. The pending clip URI stays so a future
+        // transcription pass can pick it up.
+        set({ micPhase: 'idle' });
       },
       sendMessage: async () => {
         const text = get().inputText.trim();
@@ -194,7 +267,7 @@ export const useAppStore = create<ChatState>()(
           pendingVoiceClipUri: null,
           doNotSaveNextHomeMessage: false,
         }));
-        const reply = await mockAssistantReply(text);
+        const reply = await assistantChatReply(text);
         const recordings = useRecordingsStore.getState().recordings;
         const sourceCitation = buildHomeChatSourceCitation(text, recordings);
         const aiMsg: ChatMessage = {
@@ -215,9 +288,14 @@ export const useAppStore = create<ChatState>()(
     {
       name: 'aurva-app-v1',
       storage: createJSONStorage(() => AsyncStorage),
+      // Note: `aurvaJwt` is intentionally NOT persisted. AsyncStorage is plaintext
+      // on device; a bearer token there is an exfiltration risk. The token lives
+      // in memory only — cold starts require re-auth on the remote-auth path.
+      // For long-lived sessions, swap to expo-secure-store / Keychain.
       partialize: (s) => ({
         isAuthenticated: s.isAuthenticated,
         authUser: s.authUser,
+        syncLastRemoteSeenAt: s.syncLastRemoteSeenAt,
         onboardingComplete: s.onboardingComplete,
         profile: s.profile,
         settings: s.settings,

@@ -9,7 +9,13 @@ interface LocalConfirmedActionsState {
   tasks: TaskMock[];
   calendarReminders: ReminderMock[];
   addTaskFromMeeting: (input: { title: string; dueHint?: string; priority?: string }) => void;
-  addCalendarReminderFromMeeting: (input: { title: string; startTimeLabel?: string; endTimeLabel?: string }) => void;
+  addCalendarReminderFromMeeting: (input: {
+    title: string;
+    startTimeLabel?: string;
+    endTimeLabel?: string;
+    startDateTime?: string;
+    endDateTime?: string;
+  }) => void;
   reset: () => void;
 }
 
@@ -30,9 +36,18 @@ export const useLocalConfirmedActionsStore = create<LocalConfirmedActionsState>(
     };
     set({ tasks: [...get().tasks, row] });
   },
-  addCalendarReminderFromMeeting: ({ title, startTimeLabel, endTimeLabel }) => {
+  addCalendarReminderFromMeeting: ({ title, startTimeLabel, endTimeLabel, startDateTime, endDateTime }) => {
     const bits = [startTimeLabel, endTimeLabel].filter(Boolean);
-    const timeLabel = bits.length ? bits.join(' – ') : 'Time TBD';
+    let timeLabel = bits.length ? bits.join(' – ') : 'Time TBD';
+    if (startDateTime?.trim()) {
+      // Keep the full RFC3339 string so the timezone offset (Z or ±HH:MM)
+      // remains visible. Truncating at 19 chars dropped the offset and showed
+      // local-looking times that were actually in another timezone.
+      const startFull = startDateTime.trim();
+      const endFull = endDateTime?.trim() ? endDateTime.trim() : null;
+      const isoBits = endFull ? `${startFull} → ${endFull}` : startFull;
+      timeLabel = bits.length ? `${isoBits} (${bits.join(' – ')})` : isoBits;
+    }
     const row: ReminderMock = {
       id: makeId('mcal'),
       title: title.trim() || 'Event',

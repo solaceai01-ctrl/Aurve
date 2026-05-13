@@ -6,6 +6,7 @@ import { ListRow } from '../components/ListRow';
 import { TopBar } from '../components/TopBar';
 import type { RootStackParamList } from '../navigation/types';
 import { recordingById, usePeopleStore } from '../stores/usePeopleStore';
+import { formatDateLabel } from '../utils/dateLabel';
 import { colors } from '../theme/colors';
 
 export function PersonProfileScreen() {
@@ -45,7 +46,7 @@ export function PersonProfileScreen() {
             <ListRow
               key={id}
               title={rec.title}
-              subtitle={`${rec.dateLabel} · ${rec.startTime}`}
+              subtitle={`${formatDateLabel(rec.dateKey, rec.dateLabel)} · ${rec.startTime}`}
               onPress={() => navigation.navigate('ConversationDetail', { recordingId: id })}
             />
           );

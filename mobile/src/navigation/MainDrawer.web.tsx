@@ -5,6 +5,7 @@ import {
 } from '@react-navigation/drawer';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors } from '../theme/colors';
+import { useAppStore } from '../stores/useAppStore';
 import type { DrawerParamList } from './types';
 import { HomeScreen } from '../screens/HomeScreen';
 import { MeetingScreen } from '../screens/MeetingScreen';
@@ -46,6 +47,14 @@ const items: { key: keyof DrawerParamList; label: string }[] = [
 function CustomDrawer(props: DrawerContentComponentProps) {
   const { navigation, state } = props;
   const active = state.routes[state.index]?.name as keyof DrawerParamList;
+  const authUser = useAppStore((s) => s.authUser);
+  const profile = useAppStore((s) => s.profile);
+
+  const displayName = (authUser?.name?.trim() || profile.name?.trim() || 'Aurva user');
+  const displayRole = (profile.role?.trim() || authUser?.email || 'Signed in');
+  const avatarChar =
+    authUser?.avatarInitial?.trim() ||
+    (displayName ? displayName[0]!.toUpperCase() : '?');
 
   return (
     <View style={styles.drawerRoot}>
@@ -73,13 +82,21 @@ function CustomDrawer(props: DrawerContentComponentProps) {
       </DrawerContentScrollView>
       <View style={styles.footer}>
         <View style={styles.avatar}>
-          <Text style={styles.avatarText}>K</Text>
+          <Text style={styles.avatarText}>{avatarChar}</Text>
         </View>
         <View style={styles.footerText}>
-          <Text style={styles.footerName}>Kaunas</Text>
-          <Text style={styles.footerRole}>KTU Researcher</Text>
+          <Text style={styles.footerName} numberOfLines={1}>
+            {displayName}
+          </Text>
+          <Text style={styles.footerRole} numberOfLines={1}>
+            {displayRole}
+          </Text>
         </View>
-        <Pressable onPress={() => navigation.navigate('Settings')} hitSlop={8}>
+        <Pressable
+          testID="drawer-Settings"
+          onPress={() => navigation.navigate('Settings')}
+          hitSlop={8}
+        >
           <Text style={styles.settingsGlyph}>⚙</Text>
         </Pressable>
       </View>

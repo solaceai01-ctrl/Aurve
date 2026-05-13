@@ -21,16 +21,20 @@ export function routeLlmSynthesisToConfirmations(
   const out: PendingConfirmation[] = [];
 
   for (const ev of synthesis.calendarEvents) {
+    const rfc =
+      ev.startDateTime && ev.endDateTime ? ` · RFC3339: ${ev.startDateTime} → ${ev.endDateTime}` : '';
     out.push({
       id: p(`cal_${ev.id}`),
       title: `Calendar: ${ev.title}`,
-      detail: [ev.startTimeLabel, ev.endTimeLabel, ev.notes].filter(Boolean).join(' · ') + formatRefs(ev.sourceRefs),
+      detail: [ev.startTimeLabel, ev.endTimeLabel, ev.notes].filter(Boolean).join(' · ') + rfc + formatRefs(ev.sourceRefs),
       kind: 'calendar',
       localApply: {
         kind: 'calendar',
         title: ev.title,
         startTimeLabel: ev.startTimeLabel,
         endTimeLabel: ev.endTimeLabel,
+        startDateTime: ev.startDateTime,
+        endDateTime: ev.endDateTime,
       },
     });
   }

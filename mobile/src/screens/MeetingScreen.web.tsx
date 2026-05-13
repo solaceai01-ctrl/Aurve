@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Alert, ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { DrawerActions, useNavigation } from '@react-navigation/native';
 import type { DrawerNavigationProp } from '@react-navigation/drawer';
@@ -15,6 +15,8 @@ import { useRecordingsStore } from '../stores/useRecordingsStore';
 import { useAppStore } from '../stores/useAppStore';
 import { colors } from '../theme/colors';
 import { confirmationSyncFootnote } from '../utils/confirmationHints';
+import { startWebAudioRecording, type WebAudioRecordingHandle } from '../services/webMediaRecorder';
+import { transcribeWebBase64 } from '../services/transcriptionService';
 import {
   formatSourceRefs,
   meetingScreenStyles as styles,
@@ -58,6 +60,9 @@ function downloadWebTextFile(filename: string, contents: string) {
 export function MeetingScreen() {
   const navigation = useNavigation<DrawerNavigationProp<DrawerParamList>>();
   const [savingWiki, setSavingWiki] = useState(false);
+  const [browserRecBusy, setBrowserRecBusy] = useState(false);
+  const [webRecording, setWebRecording] = useState(false);
+  const webRecRef = useRef<WebAudioRecordingHandle | null>(null);
 
   const uiStep = useMeetingStore((s) => s.uiStep);
   const mockTranscript = useMeetingStore((s) => s.mockTranscript);
@@ -79,12 +84,59 @@ export function MeetingScreen() {
 
   const status = statusForMeetingStep(uiStep);
 
+  const toggleBrowserRecording = () => {
+    void (async () => {
+      const handle = webRecRef.current;
+      if (handle) {
+        setBrowserRecBusy(true);
+        webRecRef.current = null;
+        setWebRecording(false);
+        try {
+          const { base64, mimeType } = await handle.stop();
+          const segments = await transcribeWebBase64(base64, mimeType);
+          loadWebTranscriptFromSegments(segments);
+        } catch (e) {
+          Alert.alert('Recording', e instanceof Error ? e.message : 'Transcription failed.');
+        } finally {
+          setBrowserRecBusy(false);
+        }
+        return;
+      }
+      setBrowserRecBusy(true);
+      try {
+        const h = await startWebAudioRecording({ maxMs: 180_000 });
+        webRecRef.current = h;
+        setWebRecording(true);
+      } catch (e) {
+        Alert.alert('Microphone', e instanceof Error ? e.message : 'Could not start recording.');
+      } finally {
+        setBrowserRecBusy(false);
+      }
+    })();
+  };
+
   const onReset = async () => {
+    if (webRecRef.current) {
+      try {
+        const h = webRecRef.current;
+        webRecRef.current = null;
+        await h.stop();
+      } catch {
+        // ignore
+      }
+      setWebRecording(false);
+    }
     await reset();
   };
 
   const onUploadTranscriptJson = async () => {
-    const rawText = await pickWebTextFile('application/json,.json,text/plain');
+    let rawText: string | null;
+    try {
+      rawText = await pickWebTextFile('application/json,.json,text/plain');
+    } catch (e) {
+      Alert.alert('Could not read file', e instanceof Error ? e.message : 'Unknown error');
+      return;
+    }
     if (rawText == null) return;
     let parsed: unknown;
     try {
@@ -132,14 +184,21 @@ export function MeetingScreen() {
       />
       <ScrollView contentContainerStyle={styles.body}>
         <Text style={styles.webNotice}>
-          Recording is available in the mobile app. Browser recording will be added later. Load the built-in
-          sample, download a starter JSON file, or upload your own transcript JSON (array of segments with at
-          least id, startTime, speakerLabel, and text). Then tap Synthesize to call the backend.
+          In the browser you can record with the microphone (WebM/Opus), transcribe via the Aurva API (Google
+          Speech-to-Text on the server when configured), then synthesize. You can also load the sample, download
+          starter JSON, or upload transcript JSON (array of segments with id, startTime, speakerLabel, and text).
         </Text>
         <Text style={styles.status}>Status: {status}</Text>
         {synthesisError ? <Text style={styles.error}>{synthesisError}</Text> : null}
         {uiStep === 'idle' ? (
           <View style={styles.row}>
+            <Pressable
+              style={[styles.primary, browserRecBusy && !webRecording && styles.primaryDisabled]}
+              disabled={browserRecBusy && !webRecording}
+              onPress={() => toggleBrowserRecording()}
+            >
+              <Text style={styles.primaryLabel}>{webRecording ? 'Stop & transcribe' : 'Record in browser'}</Text>
+            </Pressable>
             <Pressable style={styles.primary} onPress={() => seedWebDemoMeeting()}>
               <Text style={styles.primaryLabel}>Load sample</Text>
             </Pressable>

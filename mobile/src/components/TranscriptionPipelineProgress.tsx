@@ -16,11 +16,13 @@ const ORDER: Record<string, number> = {
   voice_filtered: 1,
   speakers_separated: 2,
   transcript_ready: 3,
+  // Past the last step — every row renders as done.
+  completed: 4,
   failed: 100,
 };
 
 type Props = {
-  stage: TranscriptionPipelineStage | 'idle' | 'queued' | 'failed';
+  stage: TranscriptionPipelineStage | 'idle' | 'queued' | 'failed' | 'completed';
   errorMessage?: string | null;
 };
 

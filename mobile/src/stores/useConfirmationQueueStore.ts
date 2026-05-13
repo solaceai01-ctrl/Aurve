@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { PendingConfirmation } from '../types';
 import { applyWikiMemoryProposal } from '../services/wikiService';
-import { useLocalConfirmedActionsStore } from './useLocalConfirmedActionsStore';
+import { applyTaskOrCalendarFromConfirmation } from '../services/confirmationApplySideEffects';
 
 interface ConfirmationQueueState {
   items: PendingConfirmation[];
@@ -35,18 +35,8 @@ export const useConfirmationQueueStore = create<ConfirmationQueueState>((set, ge
       if (!res.applied) {
         throw new Error(res.message);
       }
-    } else if (item.localApply?.kind === 'task') {
-      useLocalConfirmedActionsStore.getState().addTaskFromMeeting({
-        title: item.localApply.title,
-        dueHint: item.localApply.dueHint,
-        priority: item.localApply.priority,
-      });
-    } else if (item.localApply?.kind === 'calendar') {
-      useLocalConfirmedActionsStore.getState().addCalendarReminderFromMeeting({
-        title: item.localApply.title,
-        startTimeLabel: item.localApply.startTimeLabel,
-        endTimeLabel: item.localApply.endTimeLabel,
-      });
+    } else if (item.localApply?.kind === 'task' || item.localApply?.kind === 'calendar') {
+      await applyTaskOrCalendarFromConfirmation(item);
     }
     set({ items: get().items.filter((c) => c.id !== id) });
   },

@@ -16,6 +16,7 @@ import { TopBar } from '../components/TopBar';
 import type { RootStackParamList } from '../navigation/types';
 import { deleteFileUri } from '../services/audioService';
 import { useRecordingsStore } from '../stores/useRecordingsStore';
+import { formatDateLabel } from '../utils/dateLabel';
 import { colors } from '../theme/colors';
 
 export function ConversationDetailScreen() {
@@ -49,7 +50,11 @@ export function ConversationDetailScreen() {
 
   return (
     <AppScreen>
-      <TopBar title={rec.title} subtitle={rec.dateLabel} onBackPress={() => navigation.goBack()} />
+      <TopBar
+        title={rec.title}
+        subtitle={formatDateLabel(rec.dateKey, rec.dateLabel)}
+        onBackPress={() => navigation.goBack()}
+      />
       <ScrollView contentContainerStyle={styles.body}>
         {rec.memoryMarkedWrongAt ? (
           <Text style={styles.warnBanner}>Marked incorrect on {rec.memoryMarkedWrongAt.slice(0, 10)}</Text>

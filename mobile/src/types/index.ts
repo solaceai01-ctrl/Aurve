@@ -166,6 +166,9 @@ export interface LlmCalendarCandidate {
   title: string;
   startTimeLabel?: string;
   endTimeLabel?: string;
+  /** RFC3339 (ISO-8601) when the model resolves a concrete window — used for Google Calendar create after confirm. */
+  startDateTime?: string;
+  endDateTime?: string;
   notes?: string;
   sourceRefs: TranscriptSourceRef[];
 }
@@ -231,7 +234,14 @@ export interface WikiMemoryProposalPayload {
 /** Payload applied locally when user confirms a meeting-derived task or calendar suggestion (no Google yet). */
 export type LocalConfirmationApplyPayload =
   | { kind: 'task'; title: string; dueHint?: string; priority?: 'low' | 'medium' | 'high' }
-  | { kind: 'calendar'; title: string; startTimeLabel?: string; endTimeLabel?: string };
+  | {
+      kind: 'calendar';
+      title: string;
+      startTimeLabel?: string;
+      endTimeLabel?: string;
+      startDateTime?: string;
+      endDateTime?: string;
+    };
 
 export interface PendingConfirmation {
   id: string;

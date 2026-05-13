@@ -2,11 +2,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import type { Recording, TranscriptSegment } from '../types';
-import { seedRecordings } from '../mocks/seedData';
-
-function cloneRecordings(): Recording[] {
-  return JSON.parse(JSON.stringify(seedRecordings)) as Recording[];
-}
 
 interface RecordingsState {
   recordings: Recording[];
@@ -20,7 +15,7 @@ interface RecordingsState {
 export const useRecordingsStore = create<RecordingsState>()(
   persist(
     (set, get) => ({
-      recordings: cloneRecordings(),
+      recordings: [],
       getById: (id) => get().recordings.find((r) => r.id === id),
       upsertRecording: (r) =>
         set((s) => {

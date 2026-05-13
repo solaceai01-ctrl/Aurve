@@ -1,14 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {
-  seedAppSettings,
-  seedChatMessages,
-  seedConfirmations,
-  seedPeople,
-  seedRecordings,
-  seedUnknownVoices,
-  seedUserProfile,
-} from '../mocks/seedData';
-import type { Recording } from '../types';
+import { seedAppSettings, seedUserProfile } from '../mocks/seedData';
 import { useAppStore } from '../stores/useAppStore';
 import { useConfirmationQueueStore } from '../stores/useConfirmationQueueStore';
 import { useMeetingStore } from '../stores/useMeetingStore';
@@ -18,13 +9,10 @@ import { useLocalConfirmedActionsStore } from '../stores/useLocalConfirmedAction
 
 const PERSIST_KEYS = ['aurva-app-v1', 'aurva-people-v1', 'aurva-recordings-v1'] as const;
 
-function cloneRecordingsFromSeed(): Recording[] {
-  return JSON.parse(JSON.stringify(seedRecordings)) as Recording[];
-}
-
 /**
- * Clears persisted client state (AsyncStorage + in-memory Zustand).
- * Does not call the network or touch server secrets.
+ * Clears persisted client state (AsyncStorage + in-memory Zustand). Resets to
+ * factory defaults (empty content, default settings, empty profile). Does not
+ * call the network or touch server secrets.
  */
 export async function clearAllLocalAppState(): Promise<void> {
   await AsyncStorage.multiRemove([...PERSIST_KEYS]);
@@ -35,25 +23,27 @@ export async function clearAllLocalAppState(): Promise<void> {
   useAppStore.setState({
     isAuthenticated: false,
     authUser: null,
-    messages: seedChatMessages,
+    messages: [],
     inputText: '',
     micPhase: 'idle',
     isSending: false,
-    confirmations: seedConfirmations,
+    confirmations: [],
     profile: seedUserProfile,
     settings: seedAppSettings,
     onboardingComplete: false,
     doNotSaveNextHomeMessage: false,
     pendingVoiceClipUri: null,
     googleAccessToken: null,
+    aurvaJwt: null,
+    syncLastRemoteSeenAt: {},
   });
 
   usePeopleStore.setState({
-    people: seedPeople,
-    unknownVoices: seedUnknownVoices,
+    people: [],
+    unknownVoices: [],
   });
 
   useRecordingsStore.setState({
-    recordings: cloneRecordingsFromSeed(),
+    recordings: [],
   });
 }

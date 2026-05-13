@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { DrawerActions, useNavigation } from '@react-navigation/native';
 import type { DrawerNavigationProp } from '@react-navigation/drawer';
@@ -10,6 +11,8 @@ import { TopBar } from '../components/TopBar';
 import { navigateFromDrawer } from '../navigation/navigateFromDrawer';
 import type { DrawerParamList } from '../navigation/types';
 import { clearAllLocalAppState } from '../services/clearLocalAppState';
+import { runAurvaFullSync } from '../services/aurvaClientSync';
+import { getExpoPublicApiBase } from '../config/publicEnv';
 import { useAppStore } from '../stores/useAppStore';
 import { colors } from '../theme/colors';
 
@@ -20,10 +23,13 @@ function mockRow(title: string, subtitle?: string) {
 export function SettingsScreen() {
   const navigation = useNavigation<DrawerNavigationProp<DrawerParamList>>();
   const navBase = useNavigation<NavigationProp<ParamListBase>>();
+  const [syncBusy, setSyncBusy] = useState(false);
   const settings = useAppStore((s) => s.settings);
   const patchSettings = useAppStore((s) => s.patchSettings);
   const authUser = useAppStore((s) => s.authUser);
+  const aurvaJwt = useAppStore((s) => s.aurvaJwt);
   const logOut = useAppStore((s) => s.logOut);
+  const canCloudSync = !!getExpoPublicApiBase() && !!aurvaJwt;
 
   const confirmLogOut = () => {
     Alert.alert('Log out', 'You will need to sign in again to use Aurva.', [
@@ -73,6 +79,29 @@ export function SettingsScreen() {
           subtitle={authUser?.email ?? 'Name, age, DOB, role'}
           onPress={() => navigateFromDrawer(navBase, 'UserProfile')}
         />
+
+        <SectionHeader title="Cloud sync" />
+        <ListRow
+          title="Sync now"
+          subtitle={
+            canCloudSync
+              ? 'Pull from server, merge into this device, then push (recordings, people, settings, local tasks)'
+              : 'Requires remote auth, API URL, and an Aurva session (sign in with EXPO_PUBLIC_REMOTE_AUTH=true).'
+          }
+          onPress={() => {
+            if (!canCloudSync || !aurvaJwt) {
+              Alert.alert('Cloud sync', 'Enable EXPO_PUBLIC_REMOTE_AUTH, set EXPO_PUBLIC_API_BASE_URL, and sign in with email/password or Google.');
+              return;
+            }
+            setSyncBusy(true);
+            void runAurvaFullSync(aurvaJwt)
+              .then(() => Alert.alert('Cloud sync', 'Sync finished.'))
+              .catch((e) => Alert.alert('Cloud sync', e instanceof Error ? e.message : 'Sync failed.'))
+              .finally(() => setSyncBusy(false));
+          }}
+          showChevron={false}
+        />
+        {syncBusy ? <Text style={styles.syncHint}>Syncing…</Text> : null}
 
         <SectionHeader title="Google account" />
         <ListRow
@@ -224,5 +253,6 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: 'center',
   },
+  syncHint: { paddingHorizontal: 16, paddingBottom: 8, fontSize: 13, color: colors.textMuted },
   logoutLabel: { color: colors.danger, fontWeight: '700', fontSize: 15 },
 });

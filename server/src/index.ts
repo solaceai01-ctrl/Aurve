@@ -2,10 +2,14 @@ import 'dotenv/config';
 import cors from 'cors';
 import type { CorsOptions } from 'cors';
 import express from 'express';
+import { initDb } from './db.js';
 import { geminiGenerateContent, getGeminiModelSummary } from './gemini.js';
-import { transcribeAudioWithGemini } from './transcribe.js';
+import { transcribeAudioPrimary } from './transcribe.js';
 import { verifyGoogleIdToken } from './googleVerify.js';
 import { workspaceSummary } from './googleWorkspace.js';
+import { createAuthRouter } from './authRoutes.js';
+import { createGoogleWriteRouter } from './googleWriteRoutes.js';
+import { isSpeechToTextLikelyConfigured } from './sttGoogleSpeech.js';
 
 const PORT = Number(process.env.PORT) || 8787;
 
@@ -104,6 +108,10 @@ app.get('/health', (_req, res) => {
     geminiModelMode: gemini.mode,
     geminiModel: gemini.model ?? null,
     googleWebClientConfigured: Boolean(process.env.GOOGLE_WEB_CLIENT_ID?.trim()),
+    databaseConfigured: Boolean(process.env.DATABASE_URL?.trim()),
+    jwtConfigured: Boolean(process.env.JWT_SECRET?.trim()),
+    sttProvider: process.env.STT_PROVIDER?.trim() || 'auto',
+    speechClientLikelyConfigured: isSpeechToTextLikelyConfigured(),
     time: new Date().toISOString(),
   });
 });
@@ -165,6 +173,10 @@ app.post('/api/v1/synthesize', async (req, res) => {
         return;
       }
     }
+    const meetingAnchorIso =
+      typeof req.body?.meetingAnchorIso === 'string' && req.body.meetingAnchorIso.trim()
+        ? req.body.meetingAnchorIso.trim()
+        : new Date().toISOString();
     const payload = JSON.stringify(
       segments.map((s: Record<string, unknown>) => ({
         id: s.id,
@@ -180,12 +192,14 @@ app.post('/api/v1/synthesize', async (req, res) => {
   "bulletPoints": string[],
   "decisions": string[],
   "actionItems": [{"id": string, "title": string, "dueHint"?: string, "priority": "low"|"medium"|"high", "sourceRefs": [{"segmentId": string, "startTime"?: string, "endTime"?: string, "speakerLabel"?: string}]}],
-  "calendarEvents": [{"id": string, "title": string, "startTimeLabel"?: string, "endTimeLabel"?: string, "notes"?: string, "sourceRefs": [...]}],
+  "calendarEvents": [{"id": string, "title": string, "startTimeLabel"?: string, "endTimeLabel"?: string, "startDateTime"?: string, "endDateTime"?: string, "notes"?: string, "sourceRefs": [...]}],
   "peopleMentioned": [{"name": string, "roleHint"?: string, "sourceRefs": [...]}],
   "unidentifiedSpeakers": [{"label": string, "reason"?: string, "sourceRefs": [...]}],
   "projectTags": string[],
   "suggestedWikiUpdates": [{"id": string, "title": string, "body": string, "sourceRefs": [...]}]
 }
+For each calendar event, when you can infer a concrete time window, set "startDateTime" and "endDateTime" as RFC3339 / ISO-8601 instant strings (e.g. 2026-05-14T15:00:00-07:00 or Z). Interpret relative phrases ("tomorrow 3pm", "next Tuesday 10am") using the meeting anchor instant below (wall-clock context). Prefer a 30–60 minute default duration when the end time is unclear. Human-readable "startTimeLabel"/"endTimeLabel" are still welcome for UI.
+Meeting anchor (ISO): ${meetingAnchorIso}
 Use segment "id" values from the transcript in sourceRefs.segmentId when citing evidence.
 Transcript segments:
 ${payload}`;
@@ -229,7 +243,7 @@ app.post('/api/v1/transcribe', async (req, res) => {
       res.status(400).json({ error: 'Missing body.audioBase64' });
       return;
     }
-    const segments = await transcribeAudioWithGemini(audioBase64, mimeType, languageCode);
+    const segments = await transcribeAudioPrimary(audioBase64, mimeType, languageCode);
     res.json({ segments });
   } catch (e) {
     const msg = e instanceof Error ? e.message : 'Unknown error';
@@ -274,7 +288,15 @@ app.get('/api/v1/workspace/summary', async (req, res) => {
   }
 });
 
-app.listen(PORT, () => {
-  console.log(`aurva-api listening on http://localhost:${PORT}`);
-  console.log(`health: http://localhost:${PORT}/health`);
-});
+app.use('/api/v1/auth', createAuthRouter());
+app.use('/api/v1/google/writes', createGoogleWriteRouter());
+
+async function start() {
+  await initDb();
+  app.listen(PORT, () => {
+    console.log(`aurva-api listening on http://localhost:${PORT}`);
+    console.log(`health: http://localhost:${PORT}/health`);
+  });
+}
+
+void start();

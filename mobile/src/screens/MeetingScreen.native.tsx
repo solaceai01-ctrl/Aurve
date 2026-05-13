@@ -239,7 +239,9 @@ export function MeetingScreen() {
             </Pressable>
           </View>
         ) : null}
-        {uiStep === 'transcribing' ? (
+        {uiStep === 'transcribing' ||
+        transcriptionStage === 'completed' ||
+        transcriptionStage === 'failed' ? (
           <View style={styles.pipelineBox}>
             <TranscriptionPipelineProgress stage={transcriptionStage} errorMessage={transcriptionError} />
           </View>

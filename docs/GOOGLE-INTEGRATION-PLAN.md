@@ -1,6 +1,10 @@
 # Google integration plan — Aurva
 
-**Status:** Not enabled in the public web prototype. “Continue with Google” uses **mock local sign-in**. This document is the roadmap for real OAuth and Workspace features.
+**Status (2026):** When `EXPO_PUBLIC_GOOGLE_*_CLIENT_ID` values are set for the current platform, **Continue with Google** uses **real OAuth** (`expo-auth-session` + scopes for Calendar events, Tasks, Drive file, Docs). The **Google access token** stays in memory on the client (`useAppStore.googleAccessToken`). If `EXPO_PUBLIC_REMOTE_AUTH=true` and the API URL is set, the app exchanges the Google **ID token** for an **Aurva JWT** (`POST /api/v1/auth/google/login`) for shared account / sync scaffolding.
+
+Server routes under **`/api/v1/google/writes`** proxy **Calendar / Tasks / Docs / Drive** writes using `Authorization: Bearer <google_access_token>`. The Expo app currently calls the **Tasks** proxy when you confirm a task from the meeting queue and Google is connected; Calendar still saves **locally** until RFC3339 times are wired (see `confirmationSyncFootnote`).
+
+Without client IDs, the button falls back to **mock Google** for local prototyping.
 
 ## Principles
 
@@ -54,6 +58,8 @@
 
 ## Current codebase notes
 
-- Server may include optional routes (`/api/v1/auth/google`, `/api/v1/workspace/summary`) for future use — they are **not part of the default prototype UX** until OAuth is approved and configured.
+- **OAuth:** `mobile/src/components/GoogleAuthEntry.tsx` (real vs mock by platform client ID).
+- **Writes:** `server/src/googleWriteRoutes.ts`; client helper `mobile/src/services/googleWritesViaAurva.ts`.
+- **Legacy / optional:** `GET /api/v1/workspace/summary` or older auth path names may still exist for experiments — prefer `/api/v1/auth/google/login` for ID token exchange.
 
-When this phase is approved, update `docs/AURVA-NEXT-STEPS.md` and remove “mock Google only” from the product checklist for that release.
+When expanding Calendar/Docs/Drive from the confirmation UI, keep the **confirmation queue** pattern and extend payloads (e.g. RFC3339 for calendar) rather than auto-writing on synthesis.

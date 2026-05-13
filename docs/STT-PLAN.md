@@ -1,35 +1,23 @@
 # Speech-to-text (STT) plan — Aurva
 
-## Current behavior (prototype)
+## Current behavior
 
-- **Mobile (native):** `transcriptionService` can call `POST /api/v1/transcribe` with base64 audio when `EXPO_PUBLIC_API_BASE_URL` is set; otherwise mock pipeline.
-- **Web:** No `MediaRecorder` in product scope yet — meeting flow uses **sample / uploaded transcript JSON** plus `POST /api/v1/synthesize`. Voice on Home shows an explicit message that recording is mobile-first.
-- **Server:** `POST /api/v1/transcribe` uses **Gemini multimodal** with the same `GEMINI_API_KEY` as chat/synthesize (not Google Cloud Speech-to-Text v1). `GET /api/v1/transcribe/:jobId` returns a **stub** (no async job queue yet).
+- **Server `POST /api/v1/transcribe`:** Uses `STT_PROVIDER` (`auto` | `speech` | `gemini`). Default **`auto`**: prefers **Google Cloud Speech-to-Text** when credentials look configured (`GOOGLE_APPLICATION_CREDENTIALS` / project + Speech API enabled), otherwise **Gemini multimodal** when `GEMINI_API_KEY` is set.
+- **Mobile (native):** Reads the recorded file as base64 and calls the transcribe endpoint when `EXPO_PUBLIC_API_BASE_URL` is set; otherwise the in-app mock pipeline.
+- **Web:** Home and Meeting use **`MediaRecorder`** (WebM/Opus when supported) and **`transcribeWebBase64`** → the same `POST /api/v1/transcribe` endpoint. Meeting still supports sample / uploaded transcript JSON for offline demos.
 
-## Goals
+## Goals (unchanged direction)
 
-1. **Server-only secrets** — no STT provider keys in Expo env beyond public API base URL.
-2. **Consistent segment shape** — align with `TranscriptSegment` in `mobile/src/types`.
-3. **Optional async jobs** — if uploads become large or latency high, introduce a real job id + polling or webhooks (TBD).
+1. **Server-only secrets** — no STT provider keys in the Expo bundle beyond the public API base URL.
+2. **Consistent segment shape** — `TranscriptSegment` in `mobile/src/types`.
+3. **Optional async jobs** — if uploads become large, add job id + polling (TBD).
 
-## Provider options
+## Next steps
 
-| Option | Pros | Cons |
-|--------|------|------|
-| **Google Cloud Speech-to-Text** | Strong accuracy, streaming APIs, compliance story | Billing, service account or API key management on server |
-| **Gemini multimodal (current)** | Already integrated; one key | Model/policy changes; cost/latency for long audio |
-| **Whisper / faster-whisper (self-host or API)** | Open weights; predictable cost when self-hosted | Ops burden or third-party API trust |
+1. Enforce **max audio duration** and **size** on `POST /api/v1/transcribe`.
+2. Structured **error codes** (400 / 413 / 502) without leaking raw provider errors.
+3. Optional **async** transcribe + worker + `GET` job status (replace stub `GET /api/v1/transcribe/:jobId` when needed).
 
-**Recommendation:** Keep **Gemini multimodal** for the prototype. When production SLAs matter, evaluate **Google Speech-to-Text** for long meetings and **Whisper** for a portable fallback — decision gated on budget and compliance.
+## Out of scope unless requested
 
-## Next implementation steps (when approved)
-
-1. Add explicit **max audio duration** and **size checks** on `POST /api/v1/transcribe`.
-2. Add structured **error codes** (400 vs 413 vs 502) without leaking raw provider errors.
-3. Optional: **async** `POST` returning `jobId` + worker + `GET` job status (replace stub).
-4. Wire **native** recording to upload chunks or full file with retry.
-
-## Out of scope (unless requested)
-
-- Browser `MediaRecorder` capture.
-- Storing raw audio server-side without user consent and retention policy.
+- Long-term **retention** of raw audio on the server without explicit consent and policy.

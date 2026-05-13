@@ -1,7 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
-import { seedPeople, seedUnknownVoices } from '../mocks/seedData';
 import type { Person, UnidentifiedVoice } from '../types';
 import { useRecordingsStore } from './useRecordingsStore';
 
@@ -15,8 +14,8 @@ interface PeopleState {
 export const usePeopleStore = create<PeopleState>()(
   persist(
     (set, get) => ({
-      people: seedPeople,
-      unknownVoices: seedUnknownVoices,
+      people: [],
+      unknownVoices: [],
       linkVoice: (voiceId, name, relationship, context) => {
         const voice = get().unknownVoices.find((v) => v.id === voiceId);
         if (!voice) return;

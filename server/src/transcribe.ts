@@ -1,14 +1,8 @@
 import { geminiGenerateContent, getGeminiKey } from './gemini.js';
+import { isSpeechToTextLikelyConfigured, transcribeWithGoogleSpeechToText } from './sttGoogleSpeech.js';
+import type { TranscriptSegmentJson } from './transcribeTypes.js';
 
-export type TranscriptSegmentJson = {
-  id: string;
-  startTime: string;
-  endTime?: string;
-  speakerId: string;
-  speakerLabel: string;
-  text: string;
-  confidence?: number;
-};
+export type { TranscriptSegmentJson } from './transcribeTypes.js';
 
 const MAX_AUDIO_BASE64_CHARS = 18_000_000;
 
@@ -103,4 +97,29 @@ If audio is silent or unintelligible, return one segment with text explaining th
     throw new Error('No transcript segments produced');
   }
   return segments;
+}
+
+/**
+ * Primary STT entry: `STT_PROVIDER=speech` (Speech-to-Text only), `gemini`, or `auto` (Speech first when ADC looks configured, else Gemini).
+ */
+export async function transcribeAudioPrimary(
+  audioBase64: string,
+  mimeType: string,
+  languageCode = 'en-US',
+): Promise<TranscriptSegmentJson[]> {
+  const mode = (process.env.STT_PROVIDER || 'auto').toLowerCase();
+  if (mode === 'gemini') {
+    return transcribeAudioWithGemini(audioBase64, mimeType, languageCode);
+  }
+  if (mode === 'speech') {
+    return transcribeWithGoogleSpeechToText(audioBase64, mimeType, languageCode);
+  }
+  if (isSpeechToTextLikelyConfigured()) {
+    try {
+      return await transcribeWithGoogleSpeechToText(audioBase64, mimeType, languageCode);
+    } catch (e) {
+      console.warn('[transcribe] Speech-to-Text failed, falling back to Gemini:', e);
+    }
+  }
+  return transcribeAudioWithGemini(audioBase64, mimeType, languageCode);
 }

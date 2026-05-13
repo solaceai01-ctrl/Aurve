@@ -13,6 +13,8 @@ import { useConfirmationQueueStore } from '../stores/useConfirmationQueueStore';
 import { confirmationSyncFootnote } from '../utils/confirmationHints';
 import { colors } from '../theme/colors';
 import type { ChatMessage } from '../types';
+import { startWebAudioRecording, type WebAudioRecordingHandle } from '../services/webMediaRecorder';
+import { transcribeWebBase64 } from '../services/transcriptionService';
 
 export function HomeScreen() {
   const navigation = useNavigation<DrawerNavigationProp<DrawerParamList>>();
@@ -23,6 +25,8 @@ export function HomeScreen() {
   const setInputText = useAppStore((s) => s.setInputText);
   const sendMessage = useAppStore((s) => s.sendMessage);
   const isSending = useAppStore((s) => s.isSending);
+  const micPhase = useAppStore((s) => s.micPhase);
+  const setMicPhase = useAppStore((s) => s.setMicPhase);
   const confirmations = useAppStore((s) => s.confirmations);
   const dismissConfirmation = useAppStore((s) => s.dismissConfirmation);
   const confirmAction = useAppStore((s) => s.confirmAction);
@@ -40,6 +44,7 @@ export function HomeScreen() {
   const doNotSaveNext = useAppStore((s) => s.doNotSaveNextHomeMessage);
   const setDoNotSaveNext = useAppStore((s) => s.setDoNotSaveNextHomeMessage);
   const listRef = useRef<FlatList<ChatMessage>>(null);
+  const webRecRef = useRef<WebAudioRecordingHandle | null>(null);
 
   const quick = [
     { label: 'Today', text: 'What should I focus on today?' },
@@ -50,10 +55,32 @@ export function HomeScreen() {
 
   const onMicPress = () => {
     setMicError(null);
-    Alert.alert(
-      'Voice input',
-      'Recording is available in the mobile app. Browser recording will be added later. You can still type a message.',
-    );
+    void (async () => {
+      if (micPhase === 'listening' && webRecRef.current) {
+        const handle = webRecRef.current;
+        webRecRef.current = null;
+        try {
+          const { base64, mimeType } = await handle.stop();
+          setMicPhase('idle');
+          const segments = await transcribeWebBase64(base64, mimeType);
+          const text = segments.map((s) => s.text).join(' ').trim();
+          const prev = useAppStore.getState().inputText.trim();
+          useAppStore.getState().setInputText(prev ? `${prev} ${text}`.trim() : text);
+        } catch (e) {
+          setMicError(e instanceof Error ? e.message : 'Transcription failed.');
+          setMicPhase('idle');
+        }
+        return;
+      }
+      try {
+        const handle = await startWebAudioRecording({ maxMs: 120_000 });
+        webRecRef.current = handle;
+        setMicPhase('listening');
+      } catch (e) {
+        setMicError(e instanceof Error ? e.message : 'Could not access microphone.');
+        setMicPhase('idle');
+      }
+    })();
   };
 
   return (
@@ -130,8 +157,12 @@ export function HomeScreen() {
         <AurvaToggle value={doNotSaveNext} onValueChange={setDoNotSaveNext} />
       </View>
       <View style={styles.inputRow}>
-        <Pressable onPress={onMicPress} style={styles.micBtn} accessibilityLabel="Voice input">
-          <Text style={styles.iconGlyph}>🎙</Text>
+        <Pressable
+          onPress={onMicPress}
+          style={[styles.micBtn, micPhase === 'listening' && styles.micBtnActive]}
+          accessibilityLabel={micPhase === 'listening' ? 'Stop recording and transcribe' : 'Start voice input'}
+        >
+          <Text style={styles.iconGlyph}>{micPhase === 'listening' ? '■' : '🎙'}</Text>
         </Pressable>
         <TextInput
           testID="home-chat-input"
@@ -207,6 +238,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  micBtnActive: { backgroundColor: colors.danger },
   iconGlyph: { fontSize: 18, lineHeight: 22 },
   input: {
     flex: 1,
