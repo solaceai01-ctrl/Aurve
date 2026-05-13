@@ -48,6 +48,7 @@ secrets/
 !package-lock.json
 !app.json
 !tsconfig.json
+!vercel.json
 *service-account*.json
 *credentials*.json
 
