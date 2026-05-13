@@ -39,10 +39,11 @@ export function LinkUnknownVoiceScreen() {
           Source: {rec?.title ?? 'Unknown recording'} · {voice.label}
         </Text>
         <Pressable
-          style={styles.play}
-          onPress={() => Alert.alert('Mock playback', 'Voice sample would play here.')}
+          style={[styles.play, styles.playDisabled]}
+          disabled
+          accessibilityState={{ disabled: true }}
         >
-          <Text style={styles.playLabel}>Play short sample (mock)</Text>
+          <Text style={styles.playLabel}>Play short sample (coming soon)</Text>
         </Pressable>
         <Text style={styles.label}>Name</Text>
         <TextInput style={styles.input} value={name} onChangeText={setName} placeholder="Full name" />
@@ -89,6 +90,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 10,
   },
+  playDisabled: { opacity: 0.55 },
   playLabel: { fontSize: 14, fontWeight: '600', color: colors.text },
   label: { fontSize: 12, fontWeight: '600', color: colors.textMuted, marginTop: 8 },
   input: {

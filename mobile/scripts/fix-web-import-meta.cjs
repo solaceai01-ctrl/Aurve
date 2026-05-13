@@ -3,7 +3,7 @@
  * Some dependencies (e.g. zustand devtools middleware) still contain `import.meta`,
  * which throws at parse time. Replace with a minimal Vite-compatible shape.
  *
- * Run after: expo export --platform web --output-dir dist-web
+ * Run after: expo export --platform web --output-dir public (or pass dir as argv[2])
  */
 const fs = require('fs');
 const path = require('path');

@@ -64,9 +64,13 @@ export function ConversationDetailScreen() {
           <Text style={styles.mutedBanner}>Transcript removed — summary kept.</Text>
         ) : null}
         <View style={styles.player}>
-          <Pressable style={styles.playerBtn} disabled={!rec.audioUri}>
+          <Pressable
+            style={[styles.playerBtn, !rec.audioUri && styles.playerBtnDisabled]}
+            disabled
+            accessibilityState={{ disabled: true }}
+          >
             <Text style={[styles.playerLabel, !rec.audioUri && styles.playerDisabled]}>
-              {rec.audioUri ? 'Play (mock)' : 'Audio deleted'}
+              {rec.audioUri ? 'Play (coming soon)' : 'Audio deleted'}
             </Text>
           </Pressable>
           <Text style={styles.meta}>
@@ -189,20 +193,33 @@ export function ConversationDetailScreen() {
           <Text style={styles.dangerOutlineLabel}>Mark memory as wrong</Text>
         </Pressable>
         <View style={styles.actions}>
-          <SecondaryAction label="Save to Docs (mock)" />
-          <SecondaryAction label="Add tasks (mock)" />
-          <SecondaryAction label="Export PDF (mock)" />
+          <SecondaryAction
+            label="Save to Docs"
+            onPress={() =>
+              Alert.alert('Coming soon', 'Save to Google Docs will be available once Workspace writes are enabled in Settings.')
+            }
+          />
+          <SecondaryAction
+            label="Add tasks"
+            onPress={() =>
+              Alert.alert('Coming soon', 'Pull tasks from this conversation will be available after meeting synthesis is wired to the backend.')
+            }
+          />
+          <SecondaryAction
+            label="Export PDF"
+            onPress={() => Alert.alert('Coming soon', 'PDF export is on the roadmap.')}
+          />
         </View>
       </ScrollView>
     </AppScreen>
   );
 }
 
-function SecondaryAction({ label }: { label: string }) {
+function SecondaryAction({ label, onPress }: { label: string; onPress: () => void }) {
   const [pressed, setPressed] = useState(false);
   return (
     <Pressable
-      onPress={() => {}}
+      onPress={onPress}
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
       style={[styles.secondaryFull, pressed && { opacity: 0.7 }]}
@@ -249,6 +266,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 10,
   },
+  playerBtnDisabled: { opacity: 0.55 },
   playerLabel: { color: colors.background, fontWeight: '600', fontSize: 13 },
   playerDisabled: { opacity: 0.45 },
   meta: { fontSize: 12, color: colors.textMuted },

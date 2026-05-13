@@ -61,8 +61,9 @@ export function DataPrivacyScreen() {
       <TopBar title="Privacy & data" onBackPress={() => navigation.goBack()} />
       <ScrollView contentContainerStyle={styles.body}>
         <Text style={styles.lead}>
-          Control what Aurva keeps locally. Calendar and cloud sync are still mock — this export covers
-          recordings, people, and Home chat in the app state.
+          Control what Aurva keeps locally. This export covers recordings, people, and Home chat
+          in the app state. Google Calendar / Drive sync runs through the Aurva backend when
+          you connect Google in Settings.
         </Text>
         <Pressable
           style={[styles.primary, busy && styles.disabled]}
